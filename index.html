@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>보석 궁전</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Gowun+Batang:wght@700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<style>
+  :root {
+    --ink:#f2f4ff; --muted:#b4b9d6; --faint:#737a9c;
+    --glass:rgba(12,14,30,.5); --glass-2:rgba(255,255,255,.05); --line:rgba(190,200,255,.15); --line-2:rgba(190,200,255,.3);
+    --gold:#ffd27a; --pearl:#e9e3ff;
+    --f-body:"Noto Sans KR",system-ui,sans-serif; --f-title:"Gowun Batang",serif; --f-mono:"JetBrains Mono",ui-monospace,monospace;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#04050c; color:var(--ink); font-family:var(--f-body); }
+  #stage { position:fixed; inset:0; }
+  #stage canvas { display:block; width:100%; height:100%; }
+
+  .brand { position:fixed; top:20px; left:24px; z-index:3; max-width:min(480px,58vw); pointer-events:none; }
+  .brand .eyebrow { font-size:11px; letter-spacing:.26em; color:var(--gold); font-weight:700; margin:0 0 5px; }
+  .brand h1 { font-family:var(--f-title); font-size:clamp(24px,3vw,36px); margin:0; line-height:1.12; text-shadow:0 2px 30px rgba(180,170,255,.35); }
+  .brand p { margin:7px 0 0; font-size:13px; color:var(--muted); line-height:1.55; text-shadow:0 1px 10px rgba(0,0,0,.8); }
+
+  button { font:inherit; font-size:13px; font-weight:500; color:var(--ink); background:var(--glass); border:1px solid var(--line-2);
+           border-radius:999px; padding:6px 13px; cursor:pointer; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); transition:background .2s,border-color .2s; }
+  button:hover { background:rgba(200,190,255,.14); border-color:var(--pearl); }
+  button[aria-pressed="true"] { background:linear-gradient(135deg,rgba(255,210,122,.42),rgba(190,150,255,.32)); border-color:var(--gold); color:#fff; }
+  button:focus-visible, input:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+
+  .views { position:fixed; top:20px; right:24px; display:flex; gap:6px; z-index:3; flex-wrap:wrap; justify-content:flex-end; }
+
+  .card { position:fixed; z-index:2; background:var(--glass); border:1px solid var(--line); border-radius:16px; padding:11px 13px;
+          backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); box-shadow:0 16px 50px rgba(0,0,0,.55); }
+  .card .head { display:flex; align-items:center; gap:6px; margin-bottom:6px; }
+  .card .k { font-size:11px; letter-spacing:.16em; color:var(--gold); font-weight:700; margin:0 auto 0 0; }
+  .card .head button { padding:1px 9px; font-size:12px; }
+
+  #ctrl { left:24px; bottom:24px; width:345px; max-height:calc(100vh - 170px); overflow:auto; }
+  #ctrl.mini .body { display:none; } #ctrl.mini { width:auto; }
+  .chips { display:flex; flex-wrap:wrap; gap:5px; align-items:center; margin:2px 0 6px; }
+  .chips button { font-size:12px; padding:4px 10px; }
+  .sl { display:grid; grid-template-columns:100px 1fr 52px; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); margin:3px 0; }
+  .sl input { width:100%; accent-color:var(--gold); }
+  .sl output { font-family:var(--f-mono); font-size:12px; color:var(--ink); text-align:right; }
+  .sl .katex { font-size:1.04em; }
+  .sec { font-size:11px; letter-spacing:.12em; color:var(--faint); font-weight:700; margin:9px 0 3px; }
+  .only-k, .only-a { }
+
+  #info { right:24px; top:68px; width:335px; max-height:calc(100vh - 140px); overflow:auto; }
+  #info .row { font-size:12.5px; line-height:1.55; color:var(--muted); margin:6px 0; }
+  #info .row b { color:var(--ink); }
+  #info .row .katex { font-size:1.03em; }
+  #info .eq { font-size:13.5px; color:var(--ink); margin:3px 0 2px; overflow-x:auto; overflow-y:hidden; }
+  #info.mini .body { display:none; } #info.mini { width:auto; }
+
+  #q { position:fixed; right:24px; bottom:24px; z-index:2; font-family:var(--f-mono); font-size:11.5px; color:var(--muted);
+       background:var(--glass); border:1px solid var(--line); border-radius:999px; padding:5px 12px; backdrop-filter:blur(10px); }
+  #q b { color:var(--gold); font-weight:500; }
+  #q .bar { display:inline-block; width:70px; height:4px; border-radius:2px; background:rgba(255,255,255,.1); vertical-align:middle; margin-left:6px; overflow:hidden; }
+  #q .bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,var(--gold),var(--pearl)); }
+  #err { position:fixed; inset:0; display:none; place-items:center; z-index:9; background:#000; text-align:center; padding:24px; line-height:1.7; }
+
+  @media (max-width: 900px) {
+    .brand { top:10px; left:12px; } .brand .eyebrow, .brand p { display:none; } .brand h1 { font-size:20px; }
+    .views { top:46px; left:10px; right:10px; justify-content:flex-start; } .views button { font-size:11.5px; padding:4px 9px; }
+    #ctrl { left:10px; right:10px; bottom:46px; width:auto; padding:9px 11px; max-height:44vh; }
+    #info { top:84px; right:10px; width:min(335px,calc(100vw - 20px)); max-height:calc(56vh - 140px); }
+    #q { right:10px; bottom:10px; }
+  }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="err"></div>
+
+<header class="brand">
+  <p class="eyebrow">KLEINIAN GROUP · LIMIT SET</p>
+  <h1>끝없이 접히는 보석 궁전</h1>
+  <p>공간을 접고 구에 대해 뒤집는 변환을 끝없이 되풀이하면, 구슬과 고리가 점점 작아지며 반복되는 <b>클라인 군의 극한 집합</b>이 생긴다. 계수를 바꾸면 궁전 전체가 뒤틀리고 다시 짜인다.</p>
+</header>
+
+<div class="views" id="views">
+  <button id="bFly" aria-pressed="false">터널 비행</button>
+  <button id="bDrift" aria-pressed="false">천천히 변형</button>
+  <button id="bSpin" aria-pressed="false">카메라 회전</button>
+</div>
+
+<section class="card" id="ctrl" aria-label="조작">
+  <div class="head"><p class="k">궁전 짓기</p><button id="bCtrl">접기</button></div>
+  <div class="body">
+    <div class="chips" id="presets"></div>
+    <div class="chips" id="pals"><span class="sec" style="margin:0 4px 0 0">재질</span></div>
+    <p class="sec">변환 계수</p>
+    <label class="sl"><span class="tm">반전 세기 $s$</span><input type="range" id="sS" min="0.7" max="1.6" step="0.001"><output id="oS"></output></label>
+    <label class="sl"><span>접기 상자</span><input type="range" id="sBox" min="0.6" max="1.2" step="0.001"><output id="oBox"></output></label>
+    <label class="sl"><span>상자 비대칭</span><input type="range" id="sAsym" min="-0.2" max="0.2" step="0.001"><output id="oAsym"></output></label>
+    <label class="sl only-k"><span>뒤틀림</span><input type="range" id="sTw" min="-40" max="40" step="0.1"><output id="oTw"></output></label>
+    <label class="sl only-k"><span class="tm">이동 $\mathbf c$</span><input type="range" id="sCx" min="-0.4" max="0.4" step="0.001"><output id="oCx"></output></label>
+    <label class="sl"><span>되풀이 횟수</span><input type="range" id="sIt" min="4" max="14" step="1"><output id="oIt"></output></label>
+    <p class="sec">연출</p>
+    <label class="sl"><span>무지갯빛</span><input type="range" id="sIri" min="0" max="2" step="0.01"><output id="oIri"></output></label>
+    <label class="sl"><span>안개</span><input type="range" id="sFog" min="0" max="1" step="0.01"><output id="oFog"></output></label>
+  </div>
+</section>
+
+<section class="card" id="info" aria-label="수식">
+  <div class="head"><p class="k">클라인 군</p><button id="bInfo">접기</button></div>
+  <div class="body">
+    <div class="row"><b>구 반전.</b> 반지름 √s 인 구에 대해 점을 뒤집으면 안과 밖이 바뀌고, 구는 구로, 평면은 구로 옮겨진다. 이런 변환(뫼비우스 변환)들이 만드는 군을 <b>클라인 군</b>이라 한다.</div>
+    <div class="eq" id="eqI"></div>
+    <div class="row"><b>접기.</b> 공간을 상자 모양으로 접어 같은 무늬를 주기적으로 되풀이한다.</div>
+    <div class="eq" id="eqF"></div>
+    <div class="row tm">접기와 반전을 $n$ 번 되풀이하면 점들이 모여드는 곳, 곧 <b>극한 집합</b>이 남는다. 반전이 크기를 $k$ 배 바꿀 때마다 거리 추정값도 $k$ 로 나눠, 끝없이 작아지는 구슬까지 정확히 그린다.</div>
+    <div class="eq" id="eqD"></div>
+    <div class="row"><b>아폴로니우스 구슬</b>은 서로 맞닿은 구들의 빈틈을 다시 구로 채우는 패킹이다. <b>의사 클라인 궁전</b>은 접기 상자와 반전을 섞어 아치와 회랑이 이어지는 구조를 만든다.</div>
+  </div>
+</section>
+
+<div id="q">화질 <b id="qText">—</b><span class="bar"><i id="qBar"></i></span></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const V3 = THREE.Vector3;
+const QS = new URLSearchParams(location.search);
+const md = (str) => str.replace(/\$([^$]+)\$/g, (_, t) => katex.renderToString(t, { throwOnError: false }));
+document.querySelectorAll(".tm").forEach((e) => { e.innerHTML = md(e.innerHTML); });
+const tex = (id, s) => katex.render(s, $(id), { displayMode: false, throwOnError: false });
+tex("eqI", String.raw`\mathbf p\ \mapsto\ \frac{s}{\lvert\mathbf p\rvert^2}\,\mathbf p,\qquad k=\frac{s}{\lvert\mathbf p\rvert^2}`);
+tex("eqF", String.raw`\mathbf p\ \mapsto\ 2\,\mathrm{clamp}(\mathbf p,-\mathbf b,\mathbf b)-\mathbf p`);
+tex("eqD", String.raw`d\approx\frac{d_{\text{기본}}(\mathbf p_n)}{\prod k_i}`);
+
+/* ═══ 1. 형태 모음 ═════════════════════════════════════════
+   mode 0: 아폴로니우스 (주기 접기 + 구 반전), mode 1: 의사 클라인 (상자 접기 + 반전) */
+const PRESETS = [
+  { name: "구슬 궁전", mode: 0, s: 1.28, box: 1.0, asym: 0, tw: 0, cx: 0, it: 9, cam: [0.8, 0.45, 1.25], tgt: [0, 0, 0] },
+  { name: "진주 고리", mode: 0, s: 1.12, box: 1.0, asym: 0.0, tw: 0, cx: 0.0, it: 10, cam: [0.4, 0.55, 0.75], tgt: [0, 0, 0] },
+  { name: "늘어난 회랑", mode: 0, s: 1.2, box: 1.0, asym: 0.12, tw: 0, cx: 0.0, it: 9, cam: [0.7, 0.4, 1.2], tgt: [0, 0, 0] },
+  { name: "의사 클라인 궁전", mode: 1, s: 1.0, box: 0.924, asym: -0.017, tw: 0, cx: 0, it: 9, cam: [0.2, 0.2, 2.0], tgt: [0, 0, 0] },
+  { name: "아치 회랑", mode: 1, s: 1.05, box: 0.86, asym: 0.08, tw: 0, cx: 0.06, it: 9, cam: [0.5, 0.5, 0.5], tgt: [0, 0, 0] },
+  { name: "왕관 터널", mode: 1, s: 0.96, box: 0.95, asym: -0.06, tw: 8, cx: -0.08, it: 10, cam: [0, 0.05, 0.6], tgt: [0, 0, 0] },
+];
+const PALETTES = [
+  { name: "진주와 크롬", pearl: [0.96, 0.93, 0.97], chrome: [0.9, 0.92, 1.0], skyT: [0.1, 0.14, 0.32], skyH: [0.55, 0.45, 0.6], bg: [0.02, 0.025, 0.06], iri: 0.7 },
+  { name: "무지개 크롬", pearl: [0.86, 0.9, 1.0], chrome: [1.0, 1.0, 1.0], skyT: [0.06, 0.04, 0.2], skyH: [0.35, 0.3, 0.55], bg: [0.02, 0.01, 0.05], iri: 1.4 },
+  { name: "황금 진주", pearl: [1.0, 0.9, 0.66], chrome: [1.0, 0.8, 0.35], skyT: [0.14, 0.08, 0.2], skyH: [0.7, 0.45, 0.35], bg: [0.04, 0.02, 0.04], iri: 0.45 },
+];
+const P = { preset: 0, mode: 0, s: 1.28, box: 1, asym: 0, tw: 0, cx: 0, it: 9, pal: Math.min(2, Math.max(0, +QS.get("pal") || 0)), iri: 0.7, fog: 0.22,
+  fly: QS.has("fly"), drift: QS.has("drift"), spin: false };
+function loadPreset(i) { const p = PRESETS[i]; Object.assign(P, { preset: i, mode: p.mode, s: p.s, box: p.box, asym: p.asym, tw: p.tw, cx: p.cx, it: p.it }); }
+loadPreset(PRESETS[+QS.get("preset")] ? +QS.get("preset") : 0);
+P.iri = PALETTES[P.pal].iri;
+for (const k of ["s", "box", "asym", "tw", "cx", "it", "fog", "iri"]) if (QS.has(k)) P[k] = +QS.get(k);
+
+/* ═══ 2. 광선 행진 셰이더 ════════════════════════════════════ */
+const MARCH_FS = `
+precision highp float;
+uniform vec2 uRes, uJitter, uLens;
+uniform mat4 uCamMat, uProjInv;
+uniform vec3 uCamPos, uBox, uPearl, uChrome, uSkyT, uSkyH, uBg;
+uniform float uFocus, uAperture, uAlpha, uHQ, uTime, uMode, uS, uTw, uCx, uIt, uIri, uFog, uBubble;
+
+mat2 r2(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+// 아폴로니우스: 주기 접기 + 구 반전 (Quilez)
+float apollo(vec3 p, out vec4 trap){
+  float scale = 1.; trap = vec4(1e3);
+  for (int i = 0; i < 14; i++) {
+    if (float(i) >= uIt) break;
+    p = -uBox + 2.*uBox*fract(.5*p/uBox + .5);
+    // (주기적으로 이어 붙이므로 회전·이동을 넣으면 칸 경계에서 어긋난다 → 아폴로니우스형에서는 쓰지 않는다)
+    float rr = dot(p, p);
+    trap = min(trap, vec4(abs(p), rr));
+    float k = uS / rr; p *= k; scale *= k;
+  }
+  return .25 * abs(p.y) / scale;
+}
+// 의사 클라인 (knighty): 상자 접기 + 반전, 기본 모양은 원기둥 껍질
+float pklein(vec3 p, out vec4 trap){
+  float DE = 1.; trap = vec4(1e3);
+  for (int i = 0; i < 14; i++) {
+    if (float(i) >= uIt) break;
+    p = 2.*clamp(p, -uBox, uBox) - p;
+    p.xz *= r2(uTw);
+    float rr = dot(p, p);
+    trap = min(trap, vec4(abs(p), rr));
+    float k = max(uS / rr, 1.); p *= k; DE *= k;
+    p.x += uCx;
+  }
+  float rxy = length(p.xy);
+  return .5 * max(rxy - .92784, abs(rxy*p.z) / length(p)) / DE;
+}
+float frac3(vec3 p, out vec4 trap){ return uMode < .5 ? apollo(p, trap) : pklein(p, trap); }
+float map(vec3 p, out vec4 trap){
+  float d = frac3(p, trap);
+  if (uBubble > 0.) d = max(d, uBubble - length(p - uCamPos));      // 카메라 둘레는 비운다
+  return d;
+}
+float mapD(vec3 p){ vec4 t; return map(p, t); }
+vec3 calcNormal(vec3 p, float e){
+  vec2 k = vec2(1., -1.);
+  return normalize(k.xyy*mapD(p + k.xyy*e) + k.yyx*mapD(p + k.yyx*e) + k.yxy*mapD(p + k.yxy*e) + k.xxx*mapD(p + k.xxx*e));
+}
+float calcAO(vec3 p, vec3 n, float sc){
+  float o = 0., s = 1.;
+  for (int i = 0; i < 5; i++) { float h = sc*(.01 + .05*float(i)); o += (h - mapD(p + n*h)) * s; s *= .7; }
+  return clamp(1. - 4.*o/sc, 0., 1.);
+}
+float hash(vec3 p){ p = fract(p*.3183099 + .1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+
+const vec3 L1 = normalize(vec3(-.4, .8, .45));
+// 크롬이 비추는 스튜디오: 하늘 그라데이션 + 색이 다른 소프트박스 여러 개
+vec3 env(vec3 d){
+  vec3 c = mix(uSkyH, uSkyT, smoothstep(-.5, .8, d.y)) * .35;
+  c *= .4 + .6*smoothstep(-1., .2, d.y);
+  c += vec3(1., .97, .92) * 3. * pow(max(dot(d, L1), 0.), 80.);
+  c += vec3(1., .55, .75) * 2.2 * smoothstep(.93, .99, dot(d, normalize(vec3(.9, .2, -.3))));
+  c += vec3(.45, .85, 1.) * 2.2 * smoothstep(.93, .99, dot(d, normalize(vec3(-.8, .1, -.5))));
+  c += vec3(1., .85, .45) * 1.8 * smoothstep(.95, .995, dot(d, normalize(vec3(.1, -.2, 1.))));
+  c += vec3(1.) * 1.2 * smoothstep(.985, 1., abs(d.x*.7 + d.z*.7));
+  c += vec3(.9, .92, 1.) * .9 * smoothstep(.97, 1., d.y);          // 천장 조명
+  return c;
+}
+// 박막 간섭: 보는 각과 막 두께에 따라 무지갯빛
+vec3 thinFilm(float cosT, float thick){
+  float ph = thick * (1.2 + 1.8*cosT);
+  return .5 + .5*cos(6.2831*(ph + vec3(0., .33, .67)));
+}
+
+void main(){
+  vec2 ndc = ((gl_FragCoord.xy + uJitter) / uRes) * 2. - 1.;
+  vec4 v = uProjInv * vec4(ndc, 1., 1.); v /= v.w;
+  vec3 rd = normalize((uCamMat * vec4(v.xyz, 0.)).xyz);
+  vec3 ro = uCamPos;
+  vec3 fwd = normalize((uCamMat * vec4(0.,0.,-1.,0.)).xyz), right = normalize((uCamMat * vec4(1.,0.,0.,0.)).xyz), up = cross(right, fwd);
+  vec3 fp = ro + rd * (uFocus / dot(rd, fwd));
+  ro += (right*uLens.x + up*uLens.y) * uAperture;
+  rd = normalize(fp - ro);
+
+  float pix = (uHQ > .5 ? .6 : 1.3) / uRes.y;
+  float t = 0., tHit = -1.; vec4 trap = vec4(0.);
+  vec3 glow = vec3(0.);
+  float tMax = 9.;
+  for (int i = 0; i < 300; i++) {
+    vec3 p = ro + rd*t; vec4 tr;
+    float h = map(p, tr);
+    float eps = max(.00008, pix * t);
+    if (h < eps) { tHit = t; trap = tr; break; }
+    glow += exp(-h*60.) * .0016;
+    t += h * (uHQ > .5 ? .8 : .95);
+    if (t > tMax) break;
+  }
+  vec3 fogC = uBg*1.3 + uSkyT*.12;
+  vec3 col = mix(uBg, uSkyT*.4, smoothstep(-.6, .9, rd.y));
+  vec3 q = rd*150.; float sh = hash(floor(q)); if (sh > .99) { vec3 f = fract(q) - .5; col += vec3(.8,.85,1.) * (sh - .99)*50. * exp(-dot(f,f)*28.); }
+  if (tHit > 0.) {
+    vec3 p = ro + rd*tHit;
+    float e = max(.00005, pix * tHit * .8);
+    vec3 n = calcNormal(p, e);
+    float ao = calcAO(p, n, max(.02, tHit*.08));
+    vec3 r = reflect(rd, n);
+    float cosT = clamp(-dot(rd, n), 0., 1.);
+    float fre = .04 + .96*pow(1. - cosT, 5.);
+    // 재질: 궤도 함정으로 크롬(구슬의 안쪽 고리)과 진주(구슬 표면)를 나눈다
+    float chromeK = smoothstep(.35, .05, min(trap.x, min(trap.y, trap.z)));
+    float layer = fract(log2(trap.w + 1e-4) * .35);
+    vec3 film = thinFilm(cosT, .55 + .35*layer);        // 막 두께는 거의 같고, 보는 각에 따라 테두리에서 색이 돈다
+    // 진주: 부드러운 확산 + 은은한 무지갯빛 광택
+    float dif = max(dot(n, L1), 0.), hemi = .5 + .5*n.y;
+    vec3 pearlC = uPearl * (.06 + .3*hemi + .8*dif) * ao * ao;
+    pearlC += env(r) * (.1 + .7*fre) * ao;
+    pearlC = mix(pearlC, pearlC * film * 1.6, .22 * uIri * (1. - cosT*.6));
+    pearlC += vec3(1.) * pow(max(dot(r, L1), 0.), 60.) * .8;
+    // 크롬: 거의 거울 + 무지갯빛 막
+    vec3 chromeC = env(r) * uChrome * mix(vec3(1.), film * 1.7, .3 * uIri) * (.45 + .55*ao);
+    chromeC *= mix(.75, 1., fre);
+    col = mix(pearlC, chromeC, chromeK);
+    // 안개: 멀어질수록 바탕색 속으로
+    float fk = 1. - exp(-pow(tHit * (.25 + uFog*.6), 2.));
+    col = mix(col, fogC, fk);
+  }
+  col += mix(uSkyH, vec3(1., .85, .7), .5) * glow * (.6 + uFog*.6) * (tHit > 0. ? .25 : 1.);
+  gl_FragColor = vec4(max(col, 0.), uAlpha);
+}`;
+
+const FULL_VS = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }";
+const DISPLAY_FS = `
+precision highp float;
+uniform sampler2D tSrc; uniform float uTime, uGrain; varying vec2 vUv;
+vec3 aces(vec3 x){ return clamp((x*(2.51*x + .03)) / (x*(2.43*x + .59) + .14), 0., 1.); }
+float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main(){
+  vec3 c = texture2D(tSrc, vUv).rgb * 1.15;
+  c = aces(c);
+  vec2 q = vUv - .5; c *= 1. - .5*dot(q, q);
+  c = pow(c, vec3(1./2.2));
+  c += (h(vUv*1000. + uTime) - .5) * uGrain;
+  gl_FragColor = vec4(c, 1.);
+}`;
+
+/* ═══ 3. 렌더러: 움직일 때 미리보기, 멈추면 4K 타일 누적 ═══════════════ */
+const pixelRatio = () => (QS.has("pr") ? +QS.get("pr") : Math.min(3, Math.max(devicePixelRatio, 3840 / Math.max(innerWidth, 1))));
+let PR = pixelRatio();
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+if (!renderer.capabilities.isWebGL2 && !renderer.extensions.has("OES_texture_half_float")) { $("err").style.display = "grid"; $("err").textContent = "이 기기는 부동소수 렌더 타깃을 지원하지 않습니다."; }
+renderer.setPixelRatio(PR);
+renderer.setSize(innerWidth, innerHeight);
+renderer.autoClear = false;
+$("stage").appendChild(renderer.domElement);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.001, 50);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.07; controls.minDistance = 0.02; controls.maxDistance = 4; controls.autoRotateSpeed = 0.4;
+controls.zoomSpeed = 0.6;
+
+const quad = new THREE.PlaneGeometry(2, 2);
+const marchUni = {
+  uRes: { value: new THREE.Vector2() }, uJitter: { value: new THREE.Vector2() }, uLens: { value: new THREE.Vector2() },
+  uCamMat: { value: new THREE.Matrix4() }, uProjInv: { value: new THREE.Matrix4() }, uCamPos: { value: new V3() },
+  uFocus: { value: 1 }, uAperture: { value: 0 }, uAlpha: { value: 1 }, uHQ: { value: 0 }, uTime: { value: 0 },
+  uMode: { value: 0 }, uS: { value: 1.28 }, uTw: { value: 0 }, uCx: { value: 0 }, uIt: { value: 9 }, uIri: { value: 0.7 }, uFog: { value: 0.4 }, uBubble: { value: 0 },
+  uBox: { value: new V3(1, 1, 1) }, uPearl: { value: new V3() }, uChrome: { value: new V3() }, uSkyT: { value: new V3() }, uSkyH: { value: new V3() }, uBg: { value: new V3() },
+};
+const marchMat = new THREE.ShaderMaterial({
+  uniforms: marchUni, vertexShader: FULL_VS, fragmentShader: MARCH_FS, depthTest: false, depthWrite: false,
+  transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+});
+const marchScene = new THREE.Scene(); marchScene.add(new THREE.Mesh(quad, marchMat));
+const dispUni = { tSrc: { value: null }, uTime: { value: 0 }, uGrain: { value: 0.012 } };
+const dispScene = new THREE.Scene(); dispScene.add(new THREE.Mesh(quad, new THREE.ShaderMaterial({ uniforms: dispUni, vertexShader: FULL_VS, fragmentShader: DISPLAY_FS, depthTest: false })));
+const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const RT_OPT = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, stencilBuffer: false };
+const lowRT = new THREE.WebGLRenderTarget(4, 4, RT_OPT), hiRT = new THREE.WebGLRenderTarget(4, 4, RT_OPT);
+let lowScale = QS.has("scale") ? +QS.get("scale") : 0.45;
+function fullSize() { return [Math.round(innerWidth * PR), Math.round(innerHeight * PR)]; }
+function sizeTargets() {
+  const [W, H] = fullSize();
+  hiRT.setSize(W, H);
+  lowRT.setSize(Math.max(2, Math.round(innerWidth * lowScale * Math.min(PR, 1.5))), Math.max(2, Math.round(innerHeight * lowScale * Math.min(PR, 1.5))));
+}
+sizeTargets();
+
+/* ═══ 4. 조작 ═════════════════════════════════════════════ */
+const SL = { S: [$("sS"), "s", (v) => v.toFixed(3)], Box: [$("sBox"), "box", (v) => v.toFixed(3)], Asym: [$("sAsym"), "asym", (v) => v.toFixed(3)],
+  Tw: [$("sTw"), "tw", (v) => v.toFixed(1) + "°"], Cx: [$("sCx"), "cx", (v) => v.toFixed(3)], It: [$("sIt"), "it", (v) => String(v)],
+  Iri: [$("sIri"), "iri", (v) => v.toFixed(2)], Fog: [$("sFog"), "fog", (v) => v.toFixed(2)] };
+function syncUI() {
+  for (const [k, [el, key, f]] of Object.entries(SL)) { el.value = P[key]; $("o" + k).textContent = f(P[key]); }
+  $("presets").querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", String(i === P.preset)));
+  document.querySelectorAll(".only-k").forEach((e) => { e.style.opacity = P.mode ? 1 : .35; e.querySelector("input").disabled = !P.mode; e.title = P.mode ? "" : "궁전형(의사 클라인)에서만 쓴다"; });
+  $("pals").querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", String(i === P.pal)));
+}
+for (const [k, [el, key]] of Object.entries(SL)) el.addEventListener("input", () => {
+  P[key] = +el.value; if (!["iri", "fog"].includes(key)) { P.preset = -1; setDrift(false); } syncUI(); markDirty();
+});
+let morph = null;
+PRESETS.forEach((p, i) => {
+  const b = document.createElement("button"); b.textContent = p.name;
+  b.addEventListener("click", () => { setDrift(false); goPreset(i, true); });
+  $("presets").appendChild(b);
+});
+PALETTES.forEach((pl, i) => {
+  const b = document.createElement("button"); b.textContent = pl.name;
+  b.addEventListener("click", () => { P.pal = i; P.iri = pl.iri; syncUI(); markDirty(); });
+  $("pals").appendChild(b);
+});
+let fly = null;
+function goPreset(i, animate) {
+  const p = PRESETS[i];
+  if (animate && p.mode === P.mode) morph = { from: { s: P.s, box: P.box, asym: P.asym, tw: P.tw, cx: P.cx }, to: p, u: 0 };
+  else loadPreset(i);
+  P.preset = i; P.it = p.it; P.mode = p.mode;
+  if (!P.fly) {
+    const c = new V3(...p.cam), t = new V3(...p.tgt);
+    if (animate) fly = { p0: camera.position.clone(), t0: controls.target.clone(), p1: c, t1: t, u: 0 };
+    else { camera.position.copy(c); controls.target.copy(t); }
+  }
+  syncUI(); markDirty();
+}
+function setDrift(v) { P.drift = v; $("bDrift").setAttribute("aria-pressed", String(v)); }
+$("bDrift").addEventListener("click", () => setDrift(!P.drift));
+$("bFly").addEventListener("click", () => {
+  P.fly = !P.fly; $("bFly").setAttribute("aria-pressed", String(P.fly));
+  if (!P.fly && P.preset >= 0) { const p = PRESETS[P.preset]; camera.position.set(...p.cam); controls.target.set(...p.tgt); }
+  markDirty();
+});
+$("bSpin").addEventListener("click", () => { P.spin = !P.spin; controls.autoRotate = P.spin; $("bSpin").setAttribute("aria-pressed", String(P.spin)); });
+$("bCtrl").addEventListener("click", () => { const m = $("ctrl"); m.classList.toggle("mini"); $("bCtrl").textContent = m.classList.contains("mini") ? "펴기" : "접기"; });
+$("bInfo").addEventListener("click", () => { const m = $("info"); m.classList.toggle("mini"); $("bInfo").textContent = m.classList.contains("mini") ? "펴기" : "접기"; });
+controls.addEventListener("change", () => markDirty());
+addEventListener("resize", () => {
+  PR = pixelRatio(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setPixelRatio(PR); renderer.setSize(innerWidth, innerHeight); sizeTargets(); markDirty();
+});
+addEventListener("keydown", (e) => { if (e.target.matches("input")) return; if (e.code === "Space") { setDrift(!P.drift); e.preventDefault(); } });
+
+/* ═══ 5. 루프 ════════════════════════════════════════════ */
+let lastChange = performance.now(), pass = 0, tile = 0, TILES = 4, MAXPASS = QS.has("passes") ? +QS.get("passes") : 48;
+let time = 0, flyT = QS.has("flyt") ? +QS.get("flyt") : 0, driftT = 0;
+function markDirty() { lastChange = performance.now(); pass = 0; tile = 0; }
+const ease = (u) => u * u * (3 - 2 * u);
+function halton(i, b) { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; }
+let base = null;          // 천천히 변형할 때의 기준값
+function setUniforms(W, H, hq, jitter, lens) {
+  camera.updateMatrixWorld();
+  const u = marchUni;
+  u.uRes.value.set(W, H);
+  u.uCamMat.value.copy(camera.matrixWorld); u.uProjInv.value.copy(camera.projectionMatrixInverse); u.uCamPos.value.copy(camera.position);
+  u.uFocus.value = P.fly ? 0.35 : camera.position.distanceTo(controls.target);
+  u.uAperture.value = hq ? 0.004 * u.uFocus.value : 0;
+  u.uJitter.value.set(jitter[0], jitter[1]); u.uLens.value.set(lens[0], lens[1]);
+  u.uHQ.value = hq ? 1 : 0; u.uTime.value = time;
+  u.uMode.value = P.mode; u.uS.value = P.s; u.uTw.value = P.tw * Math.PI / 180; u.uCx.value = P.cx; u.uIt.value = P.it;
+  u.uBox.value.set(P.box + P.asym, P.box - P.asym * 0.5, P.box + P.asym);
+  u.uIri.value = P.iri; u.uFog.value = P.fog; u.uBubble.value = 0.012;
+  const pl = PALETTES[P.pal];
+  u.uPearl.value.fromArray(pl.pearl); u.uChrome.value.fromArray(pl.chrome); u.uSkyT.value.fromArray(pl.skyT); u.uSkyH.value.fromArray(pl.skyH); u.uBg.value.fromArray(pl.bg);
+}
+const clock = new THREE.Clock();
+let ftAvg = 16;
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  time += dt; ftAvg = ftAvg * 0.9 + dt * 1000 * 0.1;
+  let animating = false;
+  if (morph) {
+    morph.u = Math.min(1, morph.u + dt / 2.2); const k = ease(morph.u), f = morph.from, t = morph.to;
+    for (const key of ["s", "box", "asym", "tw", "cx"]) P[key] = f[key] + (t[key] - f[key]) * k;
+    if (morph.u >= 1) morph = null;
+    animating = true; syncUI();
+  }
+  if (fly) {
+    fly.u = Math.min(1, fly.u + dt / 2.2); const k = ease(fly.u);
+    camera.position.lerpVectors(fly.p0, fly.p1, k); controls.target.lerpVectors(fly.t0, fly.t1, k);
+    if (fly.u >= 1) fly = null;
+    animating = true;
+  }
+  if (P.drift && !morph) {
+    // 천천히 변형: 기준 형태 둘레에서 계수가 숨 쉬듯 흔들린다
+    if (!base || base.preset !== P.preset) base = { preset: P.preset, s: P.s, tw: P.tw, cx: P.cx, asym: P.asym };
+    driftT += dt;
+    P.s = base.s + 0.035 * Math.sin(driftT * 0.31);
+    if (P.mode) P.tw = base.tw + 6 * Math.sin(driftT * 0.23 + 1);
+    P.asym = base.asym + 0.025 * Math.sin(driftT * 0.17 + 2);
+    animating = true; syncUI();
+  } else if (!P.drift) base = null;
+  if (P.fly) {
+    // 터널 비행: 대칭축(z)을 따라 앞으로, 약한 나선을 그리며
+    flyT += dt * 0.045;
+    const f = (u) => new V3(0.03 * Math.sin(u * 7.0), 0.03 * Math.cos(u * 5.0), -u);
+    camera.position.copy(f(flyT)); controls.target.copy(f(flyT + 0.2));
+    camera.up.set(Math.sin(flyT * 1.5) * 0.4, 1, 0).normalize();
+    camera.lookAt(controls.target);
+    animating = true;
+  } else { camera.up.set(0, 1, 0); controls.update(); }
+  if (controls.autoRotate) animating = true;
+  if (animating) markDirty();
+
+  const [W, H] = fullSize();
+  if (QS.has("shot") && pass === 0) {
+    marchUni.uAlpha.value = 1; setUniforms(W, H, true, [0, 0], [0, 0]);
+    renderer.setRenderTarget(hiRT); renderer.render(marchScene, orthoCam); pass = MAXPASS = 1; lastChange = -1e9;
+  }
+  const moving = performance.now() - lastChange < 220;
+  // 4K 고정: 움직이든 멈추든 항상 같은 해상도·같은 품질로 그린다.
+  // 바뀐 장면은 그 프레임에 4K 전체를 한 번에 새로 그리고, 멈춰 있으면 같은 4K 위에 가장자리 다듬기만 누적한다.
+  if (pass === 0) {
+    marchUni.uAlpha.value = 1;
+    setUniforms(W, H, true, [0, 0], [0, 0]);
+    renderer.setRenderTarget(hiRT); renderer.render(marchScene, orthoCam);
+    pass = 1; tile = 0;
+  }
+  if (!moving && pass < MAXPASS) {
+    TILES = Math.max(1, Math.ceil(Math.sqrt((W * H) / 420000)));
+    const per = ftAvg < 20 ? 3 : ftAvg < 30 ? 2 : 1;
+    for (let k = 0; k < per && pass < MAXPASS; k++) {
+      const tx = tile % TILES, ty = Math.floor(tile / TILES), tw = Math.ceil(W / TILES), th = Math.ceil(H / TILES);
+      hiRT.scissor.set(tx * tw, ty * th, tw, th); hiRT.scissorTest = true; hiRT.viewport.set(0, 0, W, H);
+      const j = [halton(pass + 1, 2) - 0.5, halton(pass + 1, 3) - 0.5];
+      const la = halton(pass + 1, 5) * Math.PI * 2, lr = Math.sqrt(halton(pass + 1, 7)) * 0.35;   // 초점 흐림은 아주 약하게 (선명도가 변하지 않게)
+      marchUni.uAlpha.value = 1 / (pass + 1);
+      setUniforms(W, H, true, j, [Math.cos(la) * lr, Math.sin(la) * lr]);
+      renderer.setRenderTarget(hiRT); renderer.render(marchScene, orthoCam);
+      hiRT.scissorTest = false;
+      if (++tile >= TILES * TILES) { tile = 0; pass++; }
+    }
+  }
+  renderer.setRenderTarget(null);
+  dispUni.tSrc.value = hiRT.texture;
+  dispUni.uTime.value = time % 10; dispUni.uGrain.value = 0.006;
+  renderer.render(dispScene, orthoCam);
+  $("qText").textContent = `4K 고정 ${W}×${H}` + (pass > 1 ? ` · 다듬기 ${pass}/${MAXPASS}` : "");
+  $("qBar").style.width = (100 * pass / MAXPASS) + "%";
+  requestAnimationFrame(frame);
+}
+
+/* 시작 */
+if (QS.has("clean")) document.querySelectorAll(".card,.brand,.views,#q").forEach((e) => (e.style.display = "none"));
+{ const p = PRESETS[P.preset]; camera.position.set(...p.cam); controls.target.set(...p.tgt); }
+if (QS.has("cam")) { const v = QS.get("cam").split(",").map(Number); if (v.length === 3) camera.position.set(...v); }
+syncUI();
+setDrift(P.drift);
+$("bFly").setAttribute("aria-pressed", String(P.fly));
+if (innerWidth < 900) { $("info").classList.add("mini"); $("bInfo").textContent = "펴기"; }
+frame();
+</script>
+</body>
+</html>
